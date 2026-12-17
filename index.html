@@ -974,7 +974,9 @@ let ASSETS = null, FIMGS = [], FNEW = [], FUP = 0;
 const MAXP = 4, okId = (x) => typeof x === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(x);
 const safeUrl = (u) => { try { const x = new URL(String(u || "").trim()); return x.protocol === "https:" && !x.username && !x.password ? x.href : ""; } catch (e) { return ""; } };
 const isLinkedIn = (u) => { try { const h = new URL(u).hostname.toLowerCase(); return h === "linkedin.com" || h.endsWith(".linkedin.com") || h === "lnkd.in"; } catch (e) { return false; } };
-const imgsOf = (e) => (Array.isArray(e && e.imgs) ? e.imgs : []).filter(okId).slice(0, MAXP);
+const okPic = (x) => okId(x) || !!safeUrl(x);
+const picSrc = (x) => { if (okId(x)) return "/_blob/" + x; const u = safeUrl(x); const m = u.match(/^https:\/\/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([A-Za-z0-9_-]{10,})/); return m ? "https://drive.google.com/thumbnail?id=" + m[1] + "&sz=w1600" : u; };
+const imgsOf = (e) => (Array.isArray(e && e.imgs) ? e.imgs : []).filter(okPic).slice(0, MAXP);
 let MODE = "entry", SUGG = [], FROMSUG = null, UID = null, suggOn = false;
 const fmtDate = (d) => { if (!/^\d{4}-\d{2}-\d{2}$/.test(d || "")) return ""; const x = new Date(d + "T00:00:00"); return isNaN(x) ? "" : x.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }); };
 const num = (v) => (typeof v === "number" && isFinite(v) ? v : null);
@@ -1059,7 +1061,7 @@ function renderList() {
         <h4>${esc(e.title || "Untitled")}</h4>${e.sub ? `<div class="by">${esc(c.by)}: ${esc(e.sub)}</div>` : ""}
         <div class="meta">${fmtDate(e.started) ? `<span>Started ${esc(fmtDate(e.started))}</span>` : ""}${amt !== null ? `<span>${esc(fmtNum(amt) + c.unit)}</span>` : ""}${e.status ? `<span class="stt">${esc(e.status)}</span>` : ""}${c.rating && r ? `<span class="stars" aria-label="${r} out of 5">${"★".repeat(r)}${"☆".repeat(5 - r)}</span>` : ""}</div>
         ${amt !== null ? `<div class="meter"><i style="--w:${amt / max}"></i></div>` : ""}
-        ${imgsOf(e).length ? `<div class="pics${imgsOf(e).length === 1 ? " one" : ""}">${imgsOf(e).map((id, k) => `<button type="button" data-pic="${id}" aria-label="Open photo ${k + 1} of ${esc(e.title || "this entry")}"><img src="/_blob/${id}" alt="Photo ${k + 1} of ${esc(e.title || "this entry")}" loading="lazy"></button>`).join("")}</div>` : ""}
+        ${imgsOf(e).length ? `<div class="pics${imgsOf(e).length === 1 ? " one" : ""}">${imgsOf(e).map((id, k) => `<button type="button" data-pic="${esc(id)}" aria-label="Open photo ${k + 1} of ${esc(e.title || "this entry")}"><img src="${esc(picSrc(id))}" referrerpolicy="no-referrer" alt="Photo ${k + 1} of ${esc(e.title || "this entry")}" loading="lazy"></button>`).join("")}</div>` : ""}
         ${safeUrl(e.link) ? `<a class="postlink" href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener noreferrer">${isLinkedIn(safeUrl(e.link)) ? '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.94 5a2 2 0 1 1-4-.02 2 2 0 0 1 4 .02ZM7 8.48H3V21h4V8.48Zm6.32 0H9.36V21h3.94v-6.4c0-1.7.32-3.34 2.42-3.34 2.08 0 2.1 1.94 2.1 3.45V21H21v-7.1c0-3.5-.75-6.18-4.83-6.18-1.96 0-3.27 1.07-3.8 2.08h-.05V8.48Z"/></svg>Read my LinkedIn post' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14 21 3m0 0h-7m7 0v7M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5"/></svg>Open the link'}</a>` : ""}
         ${e.note || e.exp ? `<div class="txt">${e.note ? `<div><small>${esc(c.note)}</small>${esc(e.note)}</div>` : ""}${e.exp ? `<div><small>${esc(c.exp)}</small>${esc(e.exp)}</div>` : ""}</div>` : ""}
         ${OWNER && DB ? (DELASK === e.id ? `<div class="own"><span style="align-self:center;color:var(--mute);font-size:14px">Delete this entry?</span><button class="btn sm" data-del-yes="${esc(e.id)}">Delete</button><button class="btn sm" data-del-no>Keep it</button></div>` : `<div class="own"><button class="btn sm" data-edit="${esc(e.id)}">Edit</button><button class="btn sm" data-del="${esc(e.id)}">Delete</button></div>`) : ""}
@@ -1094,11 +1096,12 @@ function openForm(entry) {
     ${field(c.note, `<textarea name="note" rows="3" maxlength="2000">${esc(v.note || "")}</textarea>`)}
     ${field(c.exp, `<textarea name="exp" rows="3" maxlength="2000">${esc(v.exp || "")}</textarea>`)}
     ${c.link ? field(c.link, `<input name="link" type="url" inputmode="url" maxlength="500" placeholder="https://www.linkedin.com/posts/…" value="${esc(v.link || "")}">`) : ""}
+    ${DB && DB.hosted ? field("Photo links (optional)", `<textarea name="pics" rows="2" maxlength="2000" placeholder="One https image link per line, up to ${MAXP}">${esc(imgsOf(v).filter((x) => !okId(x)).join("\n"))}</textarea>`) + `<div class="phint">Google Drive links work when the photo is shared with anyone who has the link.</div>` : ""}
     ${ASSETS ? `<div><label style="margin:0">Photos</label><div class="fpics" id="fpics"></div><div class="phint">Up to ${MAXP} photos, like a screenshot or a picture of what you did.</div></div>` : ""}
     <div class="row"><button type="button" class="btn sm" id="mcancel">Cancel</button><button type="submit" class="btn sm pri" id="msave">${entry ? "Save changes" : "Add to log"}</button></div>`;
   FIMGS = imgsOf(v); FNEW = []; FUP = 0; renderFpics();
   $("#modal").hidden = false; $("#mcancel").onclick = closeForm;
-  setTimeout(() => fv(f, "ttl").focus(), 50);
+  setTimeout(() => { const t = fv(f, "ttl"); if (t) t.focus(); }, 50);
 }
 function closeForm(saved) {
   if (saved !== true && FNEW.length) dropAssets(FNEW);
@@ -1134,17 +1137,18 @@ $("#mform").addEventListener("click", (e) => {
   const rm = e.target.closest("[data-rm]"); if (!rm) return;
   FIMGS = FIMGS.filter((x) => x !== rm.dataset.rm); renderFpics();
 });
-function openLbox(id, alt) { if (!okId(id)) return; const b = $("#lbox"), im = b.querySelector("img"); im.src = "/_blob/" + id; im.alt = alt || "Photo"; b.hidden = false; }
+function openLbox(id, alt) { if (!okPic(id)) return; const b = $("#lbox"), im = b.querySelector("img"); im.referrerPolicy = "no-referrer"; im.src = picSrc(id); im.alt = alt || "Photo"; b.hidden = false; }
 function closeLbox() { const b = $("#lbox"); b.hidden = true; b.querySelector("img").removeAttribute("src"); }
 $("#lbox").addEventListener("click", closeLbox);
 $("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeForm(); });
 $("#mform").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (MODE === "suggest") return sendSuggestion(e.target);
+  if (MODE === "key") return checkKey(e.target);
   const f = e.target, title = fv(f, "ttl").value.trim();
   if (!title) { fv(f, "ttl").focus(); toast("Add a name first."); return; }
   const amt = fv(f, "amount").value === "" ? null : Number(fv(f, "amount").value);
-  const body = { cat: CUR, title, sub: fv(f, "sub").value.trim(), started: fv(f, "started").value || "", amount: amt !== null && isFinite(amt) && amt >= 0 ? amt : null, status: fv(f, "status").value, rating: fv(f, "rating") ? Number(fv(f, "rating").value) || 0 : 0, note: fv(f, "note").value.trim(), exp: fv(f, "exp").value.trim(), imgs: ASSETS ? FIMGS.slice(0, MAXP) : imgsOf(EDIT), link: fv(f, "link") ? safeUrl(fv(f, "link").value) : (EDIT && EDIT.link) || "", updated: Date.now(), created: (EDIT && EDIT.created) || Date.now() };
+  const body = { cat: CUR, title, sub: fv(f, "sub").value.trim(), started: fv(f, "started").value || "", amount: amt !== null && isFinite(amt) && amt >= 0 ? amt : null, status: fv(f, "status").value, rating: fv(f, "rating") ? Number(fv(f, "rating").value) || 0 : 0, note: fv(f, "note").value.trim(), exp: fv(f, "exp").value.trim(), imgs: ASSETS ? FIMGS.slice(0, MAXP) : fv(f, "pics") ? fv(f, "pics").value.split(/\s+/).map(safeUrl).filter(Boolean).slice(0, MAXP) : imgsOf(EDIT), link: fv(f, "link") ? safeUrl(fv(f, "link").value) : (EDIT && EDIT.link) || "", updated: Date.now(), created: (EDIT && EDIT.created) || Date.now() };
   if (FUP) { toast("Wait for the photo to finish uploading."); return; }
   if (fv(f, "link") && fv(f, "link").value.trim() && !body.link) { fv(f, "link").focus(); toast("Use a full link that starts with https://"); return; }
   const removed = ASSETS && EDIT ? imgsOf(EDIT).filter((id) => !FIMGS.includes(id)) : [];
@@ -1172,9 +1176,10 @@ function openSuggest() {
     ${field(c.by + " (optional)", `<input name="sub" maxlength="120">`)}
     ${field("Why should I try it? (optional)", `<textarea name="why" rows="3" maxlength="1000"></textarea>`)}
     ${field("Your name (optional)", `<input name="from" maxlength="60" autocomplete="name">`)}
+    <input name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <div class="row"><button type="button" class="btn sm" id="mcancel">Cancel</button><button type="submit" class="btn sm pri" id="msave">Send suggestion</button></div>`;
   $("#modal").hidden = false; $("#mcancel").onclick = closeForm;
-  setTimeout(() => fv(f, "ttl").focus(), 50);
+  setTimeout(() => { const t = fv(f, "ttl"); if (t) t.focus(); }, 50);
 }
 async function myId() {
   if (UID) return UID;
@@ -1188,8 +1193,13 @@ async function sendSuggestion(f) {
   const btn = $("#msave"); btn.disabled = true; btn.textContent = "Sending…";
   let saved = false;
   try {
-    const id = DB ? await myId() : null;
-    if (DB && id) {
+    if (DB && DB.hosted) {
+      const r = await DB.suggest({ ...item, website: fv(f, "website") ? fv(f, "website").value : "" });
+      if (r === "busy") { toast("Lots of suggestions right now. Try again in an hour."); btn.disabled = false; btn.textContent = "Send suggestion"; return; }
+      saved = r === true;
+    }
+    const id = DB && !DB.hosted ? await myId() : null;
+    if (!saved && DB && id) {
       const ref = DB.doc("suggestions/" + id), snap = await ref.get();
       const items = snap.exists && Array.isArray(snap.data().items) ? [...snap.data().items] : [];
       if (items.length >= 40) { toast("You've sent a lot of suggestions already. Thank you! Try again once a few are answered."); btn.disabled = false; btn.textContent = "Send suggestion"; return; }
@@ -1240,13 +1250,100 @@ function startSugg() {
   DB.collection("suggestions").onSnapshot((snap) => { SUGG = snap.docs.map((d) => ({ ...d.data(), id: d.id })); renderSugg(); }, () => {});
 }
 
+/* ---------- the hosted site keeps logs in a Google Sheet ---------- */
+// Paste the Apps Script web app URL (it ends in /exec) between the quotes.
+const SHEET_API = "";
+const KEY_STORE = "portfolio-owner-key";
+const IN_CLAUDE = !!(window.claude && window.claude.use);
+function sheetDb(url) {
+  const subs = { logs: [], suggestions: [] };
+  const key = () => { try { return localStorage.getItem(KEY_STORE) || ""; } catch (e) { return ""; } };
+  const post = async (body) => {
+    const r = await fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!j || !j.ok) throw { code: j && j.code === "forbidden" ? "invalid_argument" : (j && j.code) || "error" };
+    return j;
+  };
+  const snap = (docs) => ({ docs: docs.map((x) => ({ id: x.id, data: () => x.data })), metadata: { fromCache: false } });
+  const load = {
+    logs: async () => { const r = await fetch(url + "?action=logs"); const j = await r.json(); if (!j || !j.ok) throw { code: "error" }; return (j.logs || []).map((e) => ({ id: e.id, data: e })); },
+    suggestions: async () => (await post({ action: "suggestions", key: key() })).items.map((it) => ({ id: it.id, data: { items: [{ ...it }] } }))
+  };
+  const refresh = async (name) => {
+    if (!subs[name].length) return;
+    try { const docs = await load[name](); subs[name].forEach((s) => s.ok(snap(docs))); }
+    catch (e) { subs[name].forEach((s) => s.bad && s.bad(e)); }
+  };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+  const logRef = (id) => ({
+    id,
+    set: async (entry) => { await post({ action: "save", key: key(), id, entry }); refresh("logs"); },
+    delete: async () => { await post({ action: "delete", key: key(), id }); refresh("logs"); }
+  });
+  return {
+    hosted: true,
+    collection: (name) => ({
+      onSnapshot: (ok, bad) => { subs[name].push({ ok, bad }); refresh(name); return () => {}; },
+      doc: (id) => logRef(id || newId())
+    }),
+    doc: (path) => {
+      const id = String(path).split("/")[1];
+      return {
+        set: async (d) => { if (!d || !d.items || !d.items.length) { await post({ action: "dismiss", key: key(), id }); refresh("suggestions"); } },
+        delete: async () => { await post({ action: "dismiss", key: key(), id }); refresh("suggestions"); }
+      };
+    },
+    suggest: async (item) => {
+      try { await post({ action: "suggest", item }); return true; }
+      catch (e) { return e && e.code === "busy" ? "busy" : false; }
+    },
+    check: async (k) => { try { return !!(await post({ action: "check", key: k })).ok; } catch (e) { return false; } }
+  };
+}
+if (!IN_CLAUDE && safeUrl(SHEET_API)) DB = sheetDb(safeUrl(SHEET_API));
+function openKey() {
+  if (!DB || !DB.hosted) return;
+  MODE = "key"; EDIT = null;
+  const f = $("#mform");
+  f.innerHTML = `<h3>Owner sign in</h3>
+    <p class="mnote">Paste your owner key. It's saved only in this browser, so you can add and edit logs here.</p>
+    ${field("Owner key", `<input name="okey" type="password" autocomplete="off" required>`)}
+    <div class="row"><button type="button" class="btn sm" id="mcancel">Cancel</button><button type="submit" class="btn sm pri" id="msave">Sign in</button></div>`;
+  $("#modal").hidden = false; $("#mcancel").onclick = closeForm;
+  setTimeout(() => { const t = fv(f, "okey"); if (t) t.focus(); }, 50);
+}
+async function checkKey(f) {
+  const k = fv(f, "okey").value.trim(), btn = $("#msave");
+  if (!k) return;
+  btn.disabled = true; btn.textContent = "Checking…";
+  if (await DB.check(k)) {
+    try { localStorage.setItem(KEY_STORE, k); } catch (e) {}
+    OWNER = true; closeForm(); renderList(); startSugg(); toast("You're signed in as the owner on this browser.");
+  } else { btn.disabled = false; btn.textContent = "Sign in"; toast("That key didn't work."); }
+}
+function ownerUrlFlags() {
+  const q = new URLSearchParams(location.search);
+  if (q.has("logout")) { try { localStorage.removeItem(KEY_STORE); } catch (e) {} OWNER = false; renderList(); toast("Signed out on this browser."); }
+  if (q.has("owner") || q.has("logout")) history.replaceState(null, "", location.pathname + location.hash);
+  return q.has("owner");
+}
+
 (async () => {
-  try { const u = window.claude && window.claude.use ? await window.claude.use("user") : null; OWNER = u ? !!(await u.isOwner()) : false; } catch (e) { OWNER = false; }
+  if (DB && DB.hosted) {
+    const wantKey = ownerUrlFlags();
+    let k = ""; try { k = localStorage.getItem(KEY_STORE) || ""; } catch (e) {}
+    OWNER = k ? await DB.check(k) : false;
+    if (k && !OWNER) { try { localStorage.removeItem(KEY_STORE); } catch (e) {} }
+    renderList(); startSugg();
+    if (wantKey && !OWNER) openKey();
+    return;
+  }
+  try { const u = IN_CLAUDE ? await window.claude.use("user") : null; OWNER = u ? !!(await u.isOwner()) : false; } catch (e) { OWNER = false; }
   if (OWNER) { try { ASSETS = await window.claude.use("assets"); } catch (e) { ASSETS = null; } }
   renderList(); startSugg();
 })();
 (async () => {
-  try { DB = window.claude && window.claude.use ? await window.claude.use("db") : null; } catch (e) { DB = null; }
+  if (!DB) { try { DB = IN_CLAUDE ? await window.claude.use("db") : null; } catch (e) { DB = null; } }
   if (!DB) { LSTATE = "off"; renderList(); return; }
   ltimer = setTimeout(() => { if (LSTATE === "loading") { LSTATE = "slow"; renderList(); } }, 10000);
   DB.collection("logs").onSnapshot((snap) => {
